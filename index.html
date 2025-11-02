@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taiwan Divorce Data Visualization</title>
+    <script src="https://code.highcharts.com/highcharts.js"></script>
+    <script src="https://code.highcharts.com/modules/exporting.js"></script>
+    <link href='https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.css' rel='stylesheet' />
+    <script src='https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.js'></script>
+    <!-- Link to external CSS file -->
+    <link rel="stylesheet" href="WebStyle.css">
+</head>
+
+<body>
+    <div class="container">
+        <h1>Taiwan Divorce Data Visualization (Year 113)</h1>
+
+        <div class="dashboard">
+            <!-- Left: Map -->
+            <div class="map-container">
+                <div class="chart-title">
+                    Taiwan Counties/Cities
+                    <button id="clearSelectionBtn">Clear</button>
+                </div>
+                <div id="map"></div>
+            </div>
+
+            <!-- Right: Three vertical charts -->
+            <div class="right-charts">
+                <div class="chart-container">
+                    <div class="region-label" id="genderRegionLabel">All Regions</div>
+                    <div class="chart-title">Divorces by Gender</div>
+                    <div id="genderChart"></div>
+                </div>
+
+                <div class="chart-container">
+                    <div class="region-label" id="regionRegionLabel">All Regions</div>
+                    <div class="chart-title">Divorces by Region</div>
+                    <div id="regionChart"></div>
+                </div>
+
+                <div class="chart-container">
+                    <div class="region-label" id="ageRegionLabel">All Regions</div>
+                    <div class="chart-title">Divorces by Age Group</div>
+                    <div id="ageChart"></div>
+                    <div class="gender-ratio-container">
+                        <div class="gender-ratio-title">Gender Ratio for Selected Age Group:</div>
+                        <div class="ratio-bar">
+                            <div class="ratio-male" id="ratioMale" style="width: 50%;">Male 50%</div>
+                            <div class="ratio-female" id="ratioFemale" style="width: 50%;">Female 50%</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="summary">
+            <h3>Summary Statistics</h3>
+            <div class="summary-grid">
+                <div class="summary-item">
+                    <p>Total Divorces</p>
+                    <strong id="summaryTotal">-</strong>
+                </div>
+                <div class="summary-item">
+                    <p>Male Divorces</p>
+                    <strong id="summaryMale">-</strong>
+                </div>
+                <div class="summary-item">
+                    <p>Female Divorces</p>
+                    <strong id="summaryFemale">-</strong>
+                </div>
+                <div class="summary-item">
+                    <p>Region with Most Divorces</p>
+                    <strong id="summaryMaxRegion">-</strong>
+                    <p id="summaryMaxValue" style="font-size: 12px; margin-top: 4px;">-</p>
+                </div>
+                <div class="summary-item">
+                    <p>Region with Fewest Divorces</p>
+                    <strong id="summaryMinRegion">-</strong>
+                    <p id="summaryMinValue" style="font-size: 12px; margin-top: 4px;">-</p>
+                </div>
+                <div class="summary-item">
+                    <p>Largest Age Group</p>
+                    <strong id="summaryTopAge">-</strong>
+                    <p id="summaryTopAgeValue" style="font-size: 12px; margin-top: 4px;">-</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Highcharts theme
+        if (window.Highcharts) {
+            Highcharts.setOptions({
+                chart: { backgroundColor: 'transparent', style: { fontFamily: 'Microsoft JhengHei, Arial, sans-serif' } },
+                title: { style: { color: '#2c3e50', fontWeight: '700' } },
+                tooltip: { backgroundColor: 'rgba(255,255,255,0.95)', borderColor: '#2db8b3', style: { color: '#1a1a1a' } },
+                legend: { itemStyle: { color: '#2c3e50' } },
+                xAxis: { lineColor: '#a8d5ba', tickColor: '#a8d5ba', labels: { style: { color: '#4b5563' } }, title: { style: { color: '#2c3e50' } } },
+                yAxis: { gridLineColor: '#a8d5ba', labels: { style: { color: '#4b5563' } }, title: { style: { color: '#2c3e50' } } },
+                colors: ['#2db8b3', '#e8a87c', '#18a391', '#a8d5ba', '#6bb6a8', '#d4a574']
+            });
+        }
+
+        const csvData = `統計年,按照別,行政區域代碼,縣市別,性別,20歲以下,20至24歲,25至29歲,30至34歲,35至39歲,40至44歲,45至49歲,50至54歲,55至59歲,60至64歲,65歲以上,總計
+113,按發生日期分,65000000,新北市,男,308,168,59,28,21,17,13,10,7,4,2,637
+113,按發生日期分,65000000,新北市,女,326,161,54,28,20,16,11,8,4,3,1,632
+113,按發生日期分,63000000,臺北市,男,476,146,41,25,17,14,12,9,7,5,2,754
+113,按發生日期分,63000000,臺北市,女,293,136,40,22,15,13,10,8,5,3,1,546
+113,按發生日期分,68000000,桃園市,男,171,139,55,31,21,18,15,11,7,5,2,475
+113,按發生日期分,68000000,桃園市,女,203,134,50,26,20,16,12,7,4,3,1,476
+113,按發生日期分,66000000,臺中市,男,237,130,55,30,21,17,14,9,7,4,2,526
+113,按發生日期分,66000000,臺中市,女,256,130,50,28,19,16,11,7,4,2,1,524
+113,按發生日期分,67000000,臺南市,男,455,158,52,30,21,17,12,8,6,4,2,765
+113,按發生日期分,67000000,臺南市,女,188,138,53,29,20,15,10,6,4,3,1,467
+113,按發生日期分,64000000,高雄市,男,239,143,63,32,22,19,13,10,7,5,2,555
+113,按發生日期分,64000000,高雄市,女,226,142,56,29,23,16,11,8,4,3,1,519
+113,按發生日期分,10002000,宜蘭縣,男,216,101,55,28,24,19,13,10,6,4,2,478
+113,按發生日期分,10002000,宜蘭縣,女,289,99,59,30,23,17,12,6,3,3,1,542
+113,按發生日期分,10004000,新竹縣,男,300,115,51,25,17,15,12,9,6,5,2,557
+113,按發生日期分,10004000,新竹縣,女,112,118,51,23,18,14,10,6,5,2,1,360
+113,按發生日期分,10005000,苗栗縣,男,158,100,51,31,23,17,15,9,6,3,2,415
+113,按發生日期分,10005000,苗栗縣,女,159,104,63,35,23,17,12,6,3,2,1,425
+113,按發生日期分,10007000,彰化縣,男,328,102,43,25,17,14,11,7,5,3,1,556
+113,按發生日期分,10007000,彰化縣,女,155,90,40,23,16,13,9,6,3,2,1,358
+113,按發生日期分,10008000,南投縣,男,182,100,48,28,23,17,15,9,6,3,1,432
+113,按發生日期分,10008000,南投縣,女,220,103,48,30,24,18,12,7,4,2,1,469
+113,按發生日期分,10009000,雲林縣,男,244,102,48,26,19,17,10,7,5,3,1,482
+113,按發生日期分,10009000,雲林縣,女,173,109,49,27,19,15,9,6,3,2,1,413
+113,按發生日期分,10010000,嘉義縣,男,320,95,50,31,20,17,13,7,5,3,1,562
+113,按發生日期分,10010000,嘉義縣,女,211,127,44,35,25,18,10,5,3,1,0,479
+113,按發生日期分,10013000,屏東縣,男,426,153,68,33,25,19,14,10,6,3,2,759
+113,按發生日期分,10013000,屏東縣,女,296,161,59,35,26,19,10,7,4,2,1,620
+113,按發生日期分,10014000,臺東縣,男,125,110,74,34,19,20,16,11,8,5,2,424
+113,按發生日期分,10014000,臺東縣,女,200,100,71,28,24,19,14,8,6,4,1,475
+113,按發生日期分,10015000,花蓮縣,男,231,159,85,44,30,21,17,12,9,5,3,616
+113,按發生日期分,10015000,花蓮縣,女,264,162,73,40,30,20,14,11,6,5,1,626
+113,按發生日期分,10016000,澎湖縣,男,2000,136,65,38,37,31,22,15,9,4,2,2359
+113,按發生日期分,10016000,澎湖縣,女,167,154,52,35,32,30,18,8,5,5,3,509
+113,按發生日期分,10017000,基隆市,男,500,165,59,39,26,18,17,12,9,5,2,852
+113,按發生日期分,10017000,基隆市,女,522,173,67,39,23,19,14,10,5,3,2,877
+113,按發生日期分,10018000,新竹市,男,133,151,50,27,16,13,11,8,5,4,2,420
+113,按發生日期分,10018000,新竹市,女,367,158,50,25,14,11,9,6,3,1,1,645
+113,按發生日期分,10020000,嘉義市,男,250,112,46,32,23,20,15,9,7,5,2,521
+113,按發生日期分,10020000,嘉義市,女,526,116,49,27,23,18,10,6,4,3,1,783
+113,按發生日期分,9020000,金門縣,男,0,44,31,20,11,13,7,5,2,4,1,138
+113,按發生日期分,9020000,金門縣,女,105,91,29,15,13,9,8,5,2,1,1,279
+113,按發生日期分,9007000,連江縣,男,0,0,43,37,18,3,11,7,4,4,0,127
+113,按發生日期分,9007000,連江縣,女,0,188,67,36,21,13,10,3,7,0,0,345
+,,,,總計,12557,5523,2366,1319,942,738,544,354,230,145,61,24779`;
+
+        const rows = csvData.split('\n').slice(1);
+        const data = [];
+
+        rows.forEach(row => {
+            const cols = row.split(',');
+            if (cols.length > 4 && cols[3] && cols[4]) {
+                data.push({
+                    region: cols[3],
+                    gender: cols[4],
+                    ageGroups: {
+                        under20: parseInt(cols[5]),
+                        age20_24: parseInt(cols[6]),
+                        age25_29: parseInt(cols[7]),
+                        age30_34: parseInt(cols[8]),
+                        age35_39: parseInt(cols[9]),
+                        age40_44: parseInt(cols[10]),
+                        age45_49: parseInt(cols[11]),
+                        age50_54: parseInt(cols[12]),
+                        age55_59: parseInt(cols[13]),
+                        age60_64: parseInt(cols[14]),
+                        over65: parseInt(cols[15])
+                    },
+                    total: parseInt(cols[16])
+                });
+            }
+        });
+
+        let selectedRegion = null;
+        let selectedAgeGroup = null;
+        let mapInstance = null;
+
+        function computeTotalsByRegion(filterRegion) {
+            let maleTotal = 0;
+            let femaleTotal = 0;
+            const ageGroupTotals = {
+                under20: 0, age20_24: 0, age25_29: 0, age30_34: 0, age35_39: 0,
+                age40_44: 0, age45_49: 0, age50_54: 0, age55_59: 0, age60_64: 0, over65: 0
+            };
+
+            data.forEach(item => {
+                if (filterRegion && item.region !== filterRegion) return;
+                if (item.gender === '男') maleTotal += item.total;
+                if (item.gender === '女') femaleTotal += item.total;
+                Object.keys(ageGroupTotals).forEach(key => {
+                    ageGroupTotals[key] += item.ageGroups[key];
+                });
+            });
+
+            return { maleTotal, femaleTotal, ageGroupTotals };
+        }
+
+        function getGenderRatioForAge(ageKey) {
+            let maleCount = 0, femaleCount = 0;
+            data.forEach(item => {
+                if (selectedRegion && item.region !== selectedRegion) return;
+                maleCount += item.gender === '男' ? item.ageGroups[ageKey] : 0;
+                femaleCount += item.gender === '女' ? item.ageGroups[ageKey] : 0;
+            });
+            return { male: maleCount, female: femaleCount };
+        }
+
+        const regionTotalsAll = {};
+        data.forEach(item => {
+            if (!regionTotalsAll[item.region]) regionTotalsAll[item.region] = 0;
+            regionTotalsAll[item.region] += item.total;
+        });
+
+        function buildColorScale(values) {
+            const max = Math.max(...values, 1);
+            const step1 = Math.round(max * 0.2);
+            const step2 = Math.round(max * 0.4);
+            const step3 = Math.round(max * 0.6);
+            const step4 = Math.round(max * 0.8);
+            return { max, steps: [step1, step2, step3, step4] };
+        }
+
+        function normalizeRegionName(geoName) {
+            if (!geoName) return geoName;
+            const mapping = {
+                '台北市': '臺北市', '臺北市': '臺北市',
+                '台中市': '臺中市', '臺中市': '臺中市', '臺中縣': '臺中市', '台中縣': '臺中市',
+                '台南市': '臺南市', '臺南市': '臺南市', '臺南縣': '臺南市', '台南縣': '臺南市',
+                '台東縣': '臺東縣', '臺東縣': '臺東縣',
+                '桃園市': '桃園市', '桃園縣': '桃園市',
+                '新北市': '新北市', '台北縣': '新北市', '臺北縣': '新北市',
+                '高雄市': '高雄市', '高雄縣': '高雄市',
+                '基隆市': '基隆市',
+                '新竹市': '新竹市', '新竹縣': '新竹縣',
+                '苗栗縣': '苗栗縣',
+                '彰化縣': '彰化縣',
+                '南投縣': '南投縣',
+                '雲林縣': '雲林縣',
+                '嘉義市': '嘉義市', '嘉義縣': '嘉義縣',
+                '屏東縣': '屏東縣',
+                '花蓮縣': '花蓮縣',
+                '澎湖縣': '澎湖縣',
+                '金門縣': '金門縣',
+                '連江縣': '連江縣'
+            };
+            return mapping[geoName] || geoName;
+        }
+
+        function getEnglishRegionName(chineseName) {
+            if (!chineseName) return chineseName;
+            const nameMap = {
+                '新北市': 'New Taipei City', '臺北市': 'Taipei City', '桃園市': 'Taoyuan City',
+                '臺中市': 'Taichung City', '臺南市': 'Tainan City', '高雄市': 'Kaohsiung City',
+                '宜蘭縣': 'Yilan County', '新竹縣': 'Hsinchu County', '苗栗縣': 'Miaoli County',
+                '彰化縣': 'Changhua County', '南投縣': 'Nantou County', '雲林縣': 'Yunlin County',
+                '嘉義縣': 'Chiayi County', '屏東縣': 'Pingtung County', '臺東縣': 'Taitung County',
+                '花蓮縣': 'Hualien County', '澎湖縣': 'Penghu County', '基隆市': 'Keelung City',
+                '新竹市': 'Hsinchu City', '嘉義市': 'Chiayi City', '金門縣': 'Kinmen County', '連江縣': 'Lienchiang County'
+            };
+            return nameMap[chineseName] || chineseName;
+        }
+
+        function updateRegionLabels() {
+            const label = selectedRegion ? getEnglishRegionName(selectedRegion) : 'All Regions';
+            document.getElementById('genderRegionLabel').textContent = label;
+            document.getElementById('regionRegionLabel').textContent = label;
+            document.getElementById('ageRegionLabel').textContent = label;
+        }
+
+        function renderGenderChart(totals) {
+            Highcharts.chart('genderChart', {
+                chart: { type: 'pie', height: 300 },
+                title: { text: '' },
+                tooltip: { pointFormat: '{series.name}: <b>{point.percentage:.1f}%</b>' },
+                plotOptions: {
+                    pie: {
+                        allowPointSelect: true,
+                        cursor: 'pointer',
+                        dataLabels: { enabled: true, format: '<b>{point.name}</b>: {point.y}' }
+                    }
+                },
+                series: [{
+                    name: 'Share', colorByPoint: true,
+                    data: [
+                        { name: 'Male', y: totals.maleTotal, color: '#2db8b3' },
+                        { name: 'Female', y: totals.femaleTotal, color: '#e8a87c' }
+                    ]
+                }]
+            });
+        }
+
+        function renderRegionChart(region) {
+            let categories = [];
+            let values = [];
+            if (region) {
+                categories = [getEnglishRegionName(region)];
+                values = [regionTotalsAll[region] || 0];
+            } else {
+                const entries = Object.entries(regionTotalsAll).sort((a, b) => b[1] - a[1]);
+                categories = entries.map(e => getEnglishRegionName(e[0]));
+                values = entries.map(e => e[1]);
+            }
+            Highcharts.chart('regionChart', {
+                chart: { type: 'bar', height: 300 },
+                title: { text: '' },
+                xAxis: { categories, title: { text: null } },
+                yAxis: { min: 0, title: { text: 'People', align: 'high' } },
+                plotOptions: { bar: { dataLabels: { enabled: true } } },
+                legend: { enabled: false },
+                series: [{ name: 'Divorces', data: values, color: region ? '#e8a87c' : '#2db8b3' }]
+            });
+        }
+
+        function renderAgeChart(totals) {
+            const ageLabels = ['Under 20', '20-24', '25-29', '30-34', '35-39', '40-44', '45-49', '50-54', '55-59', '60-64', '65+'];
+            const ageKeys = ['under20', 'age20_24', 'age25_29', 'age30_34', 'age35_39', 'age40_44', 'age45_49', 'age50_54', 'age55_59', 'age60_64', 'over65'];
+
+            Highcharts.chart('ageChart', {
+                chart: { type: 'column', height: 320 },
+                title: { text: '' },
+                xAxis: { categories: ageLabels, crosshair: true },
+                yAxis: { min: 0, title: { text: 'People' } },
+                tooltip: {
+                    headerFormat: '<span style="font-size:10px">{point.key}</span><table>',
+                    pointFormat: '<tr><td style="color:{series.color};padding:0">{series.name}: </td><td style="padding:0"><b>{point.y}</b></td></tr>',
+                    footerFormat: '</table>',
+                    shared: true, useHTML: true
+                },
+                plotOptions: {
+                    column: {
+                        pointPadding: 0.2,
+                        borderWidth: 0,
+                        point: {
+                            events: {
+                                click: function () {
+                                    selectedAgeGroup = ageKeys[this.x];
+                                    updateGenderRatioBar();
+                                }
+                            }
+                        }
+                    }
+                },
+                series: [{ name: 'Divorces', data: Object.values(totals.ageGroupTotals), color: '#18a391' }]
+            });
+        }
+
+        function updateGenderRatioBar() {
+            if (!selectedAgeGroup) {
+                document.getElementById('ratioMale').innerHTML = 'Male 50%';
+                document.getElementById('ratioMale').style.width = '50%';
+                document.getElementById('ratioFemale').innerHTML = 'Female 50%';
+                document.getElementById('ratioFemale').style.width = '50%';
+                return;
+            }
+
+            const ratio = getGenderRatioForAge(selectedAgeGroup);
+            const total = ratio.male + ratio.female;
+            const malePercent = total > 0 ? Math.round((ratio.male / total) * 100) : 50;
+            const femalePercent = 100 - malePercent;
+
+            document.getElementById('ratioMale').innerHTML = `Male ${malePercent}%`;
+            document.getElementById('ratioMale').style.width = malePercent + '%';
+            document.getElementById('ratioFemale').innerHTML = `Female ${femalePercent}%`;
+            document.getElementById('ratioFemale').style.width = femalePercent + '%';
+        }
+
+        function renderMap() {
+            mapboxgl.accessToken = 'pk.eyJ1IjoiYmlhYm9ibyIsImEiOiJjamVvejdlNXQxZnBuMndtdWhiZHRuaTNpIn0.PIS9wtUxm_rz_IzF2WFD1g';
+
+            const map = new mapboxgl.Map({
+                container: 'map',
+                style: 'mapbox://styles/mapbox/light-v11',
+                center: [121.0, 23.5],
+                zoom: 7.5,
+                attributionControl: true
+            });
+
+            map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }));
+
+            const geojsonUrl = 'https://raw.githubusercontent.com/g0v/twgeojson/master/json/twCounty2010.geo.json';
+
+            map.on('load', async () => {
+                try {
+                    const resp = await fetch(geojsonUrl);
+                    const geojson = await resp.json();
+
+                    const valueMap = Object.assign({}, regionTotalsAll);
+                    const values = Object.values(valueMap);
+                    const scale = buildColorScale(values);
+
+                    const colorExpr = ['step', ['coalesce', ['to-number', ['get', 'dv']], 0], '#f0f9f4', scale.steps[0], '#d8ffee', scale.steps[1], '#a8d5ba', scale.steps[2], '#6bb6a8', scale.steps[3], '#2db8b3'];
+
+                    geojson.features.forEach(f => {
+                        const rawName = f.properties && (f.properties.C_Name || f.properties.COUNTYNAME || f.properties.NAME_2010);
+                        const canonical = normalizeRegionName(rawName);
+                        const v = (canonical && valueMap[canonical]) ? valueMap[canonical] : 0;
+                        if (!f.properties) f.properties = {};
+                        f.properties.dv = v;
+                        f.properties.canonicalName = canonical || rawName;
+                    });
+
+                    map.addSource('tw-counties', { type: 'geojson', data: geojson });
+
+                    map.addLayer({
+                        id: 'tw-fill',
+                        type: 'fill',
+                        source: 'tw-counties',
+                        paint: {
+                            'fill-color': colorExpr,
+                            'fill-opacity': 0.75
+                        }
+                    });
+
+                    map.addLayer({
+                        id: 'tw-line',
+                        type: 'line',
+                        source: 'tw-counties',
+                        paint: {
+                            'line-color': '#2db8b3',
+                            'line-width': 1.5
+                        }
+                    });
+
+                    // Store map instance for later use
+                    mapInstance = map;
+
+                    // Ensure map fill layer is clickable
+                    map.on('mousemove', 'tw-fill', (e) => {
+                        map.getCanvas().style.cursor = 'pointer';
+                    });
+                    map.on('mouseleave', 'tw-fill', () => {
+                        map.getCanvas().style.cursor = '';
+                    });
+
+                    // Also listen for click events on line layer as backup
+                    map.on('mousemove', 'tw-line', (e) => {
+                        map.getCanvas().style.cursor = 'pointer';
+                    });
+                    map.on('mouseleave', 'tw-line', () => {
+                        map.getCanvas().style.cursor = '';
+                    });
+
+                    // Click event handler
+                    function handleMapClick(e) {
+                        const feature = e.features && e.features[0];
+                        if (!feature) return;
+
+                        const region = normalizeRegionName(
+                            feature.properties.canonicalName ||
+                            feature.properties.C_Name ||
+                            feature.properties.COUNTYNAME ||
+                            feature.properties.NAME_2010
+                        );
+                        if (!region) return;
+
+                        selectedRegion = region;
+                        selectedAgeGroup = null;
+                        const totals = computeTotalsByRegion(selectedRegion);
+                        renderGenderChart(totals);
+                        renderRegionChart(selectedRegion);
+                        renderAgeChart(totals);
+                        updateRegionLabels();
+                        updateGenderRatioBar();
+                        updateSummary(totals);
+                    }
+
+                    map.on('click', 'tw-fill', handleMapClick);
+                    map.on('click', 'tw-line', handleMapClick);
+
+                } catch (err) {
+                    console.error('Failed to load GeoJSON:', err);
+                }
+            });
+        }
+
+        function updateSummary(totals) {
+            const totalDivorces = totals.maleTotal + totals.femaleTotal;
+            document.getElementById('summaryTotal').textContent = totalDivorces.toLocaleString();
+            document.getElementById('summaryMale').textContent = totals.maleTotal.toLocaleString();
+            document.getElementById('summaryFemale').textContent = totals.femaleTotal.toLocaleString();
+
+            // Find region with most and fewest divorces
+            let maxRegion = '', maxValue = 0, minRegion = '', minValue = Infinity;
+            Object.entries(regionTotalsAll).forEach(([region, value]) => {
+                if (selectedRegion && region !== selectedRegion) return;
+                if (value > maxValue) { maxValue = value; maxRegion = region; }
+                if (value < minValue) { minValue = value; minRegion = region; }
+            });
+
+            document.getElementById('summaryMaxRegion').textContent = getEnglishRegionName(maxRegion);
+            document.getElementById('summaryMaxValue').textContent = maxValue.toLocaleString() + ' divorces';
+            document.getElementById('summaryMinRegion').textContent = getEnglishRegionName(minRegion);
+            document.getElementById('summaryMinValue').textContent = minValue.toLocaleString() + ' divorces';
+
+            // Find largest age group
+            const ageGroups = totals.ageGroupTotals;
+            let topAge = '', topAgeValue = 0;
+            Object.entries(ageGroups).forEach(([key, value]) => {
+                if (value > topAgeValue) {
+                    topAgeValue = value;
+                    topAge = key;
+                }
+            });
+
+            // Convert age key to readable format
+            const ageLabels = {
+                under20: 'Under 20', age20_24: '20-24', age25_29: '25-29', age30_34: '30-34',
+                age35_39: '35-39', age40_44: '40-44', age45_49: '45-49', age50_54: '50-54',
+                age55_59: '55-59', age60_64: '60-64', over65: '65+'
+            };
+
+            document.getElementById('summaryTopAge').textContent = ageLabels[topAge];
+            document.getElementById('summaryTopAgeValue').textContent = topAgeValue.toLocaleString() + ' divorces';
+        }
+
+        function clearSelection() {
+            selectedRegion = null;
+            selectedAgeGroup = null;
+            const totals = computeTotalsByRegion(null);
+            renderGenderChart(totals);
+            renderRegionChart(null);
+            renderAgeChart(totals);
+            updateRegionLabels();
+            updateGenderRatioBar();
+            updateSummary(totals);
+        }
+
+        document.getElementById('clearSelectionBtn').addEventListener('click', clearSelection);
+
+        // Initialize charts
+        const totals = computeTotalsByRegion(null);
+        renderGenderChart(totals);
+        renderRegionChart(null);
+        renderAgeChart(totals);
+        updateRegionLabels();
+        updateGenderRatioBar();
+        updateSummary(totals);
+        renderMap();
+    </script>
+</body>
+
+</html>
